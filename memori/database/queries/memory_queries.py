@@ -108,6 +108,13 @@ class MemoryQueries(BaseQueries):
         SELECT * FROM {table} WHERE memory_id = ? AND user_id = ?
     """
 
+    SELECT_LONG_TERM_MEMORY_WITH_VERSION = """
+        SELECT memory_id, processed_data, importance_score, category_primary,
+               created_at, summary, version
+        FROM long_term_memory
+        WHERE memory_id = :memory_id AND user_id = :user_id
+    """
+
     # UPDATE Queries
     UPDATE_MEMORY_ACCESS = """
         UPDATE {table}
@@ -232,6 +239,25 @@ class MemoryQueries(BaseQueries):
         UPDATE long_term_memory
         SET conscious_processed = ?
         WHERE memory_id = ? AND user_id = ?
+    """
+
+    # Optimistic locking queries - include version checks
+    UPDATE_LONG_TERM_MEMORY_WITH_VERSION = """
+        UPDATE long_term_memory
+        SET {fields}, version = version + 1
+        WHERE memory_id = :memory_id AND user_id = :user_id AND version = :version
+    """
+
+    MARK_CONSCIOUS_PROCESSED_WITH_VERSION = """
+        UPDATE long_term_memory
+        SET conscious_processed = :conscious_processed, version = version + 1
+        WHERE memory_id = :memory_id AND user_id = :user_id AND version = :version
+    """
+
+    UPDATE_DUPLICATE_STATUS_WITH_VERSION = """
+        UPDATE long_term_memory
+        SET duplicate_of = :duplicate_of, processed_for_duplicates = :processed_for_duplicates, version = version + 1
+        WHERE memory_id = :memory_id AND user_id = :user_id AND version = :version
     """
 
     # Classification and Filtering Queries

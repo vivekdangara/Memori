@@ -386,8 +386,9 @@ class SecurityError(MemoriError):
 class ConcurrentUpdateError(MemoriError):
     """Concurrent update/modification errors with version context
 
-    TODO: Currently unused - reserved for future optimistic locking implementation.
-    Will be raised when concurrent updates are detected using version column.
+    Raised when concurrent updates are detected using the version column
+    in optimistic locking. Used by update_long_term_memory_with_locking()
+    in SQLAlchemyDatabaseManager.
     """
 
     def __init__(

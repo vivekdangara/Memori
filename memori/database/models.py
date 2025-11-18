@@ -156,9 +156,9 @@ class LongTermMemory(Base):
     processed_for_duplicates = Column(Boolean, default=False)
     conscious_processed = Column(Boolean, default=False)
 
-    # Concurrency Control (for optimistic locking)
-    # TODO: Implement optimistic locking logic using this column
-    # Currently unused - planned for future enhancement to prevent concurrent updates
+    # Concurrency Control (optimistic locking implemented)
+    # Used by update_long_term_memory_with_locking() method in SQLAlchemyDatabaseManager
+    # This column enables detection of concurrent updates to prevent data conflicts
     version = Column(Integer, nullable=False, default=1)
 
     # Indexes

@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from ..config.pool_config import pool_config
-from ..utils.exceptions import DatabaseError
+from ..utils.exceptions import ConcurrentUpdateError, DatabaseError
 from ..utils.pydantic_models import (
     ProcessedLongTermMemory,
 )
@@ -688,6 +688,90 @@ class SQLAlchemyDatabaseManager:
                 session.rollback()
                 logger.error(f"Failed to store enhanced long-term memory: {e}")
                 raise DatabaseError(f"Failed to store enhanced long-term memory: {e}")
+
+    def update_long_term_memory_with_locking(
+        self,
+        memory_id: str,
+        user_id: str,
+        current_version: int,
+        updates: dict[str, Any],
+    ) -> int:
+        """
+        Update a long-term memory with optimistic locking.
+
+        Args:
+            memory_id: ID of the memory to update
+            user_id: User ID for multi-tenant isolation
+            current_version: Expected current version of the memory
+            updates: Dictionary of fields to update
+
+        Returns:
+            New version number after update
+
+        Raises:
+            ConcurrentUpdateError: If the version has changed (concurrent update detected)
+            DatabaseError: If update fails for other reasons
+        """
+        with self.SessionLocal() as session:
+            try:
+                # Find the memory with the expected version
+                memory = (
+                    session.query(LongTermMemory)
+                    .filter(
+                        LongTermMemory.memory_id == memory_id,
+                        LongTermMemory.user_id == user_id,
+                        LongTermMemory.version == current_version,
+                    )
+                    .first()
+                )
+
+                if not memory:
+                    # Check if memory exists at all
+                    existing = (
+                        session.query(LongTermMemory)
+                        .filter(
+                            LongTermMemory.memory_id == memory_id,
+                            LongTermMemory.user_id == user_id,
+                        )
+                        .first()
+                    )
+
+                    if not existing:
+                        raise DatabaseError(
+                            f"Memory {memory_id} not found for user {user_id}"
+                        )
+                    else:
+                        # Version mismatch - concurrent update detected
+                        raise ConcurrentUpdateError(
+                            message=f"Concurrent update detected for memory {memory_id}",
+                            resource_id=memory_id,
+                            expected_version=current_version,
+                            actual_version=existing.version,
+                            user_id=user_id,
+                        )
+
+                # Apply updates
+                for key, value in updates.items():
+                    if hasattr(memory, key) and key != "version":
+                        setattr(memory, key, value)
+
+                # Increment version
+                memory.version = current_version + 1
+                new_version = memory.version
+
+                session.commit()
+                logger.debug(
+                    f"Updated long-term memory {memory_id} from version {current_version} to {new_version}"
+                )
+                return new_version
+
+            except ConcurrentUpdateError:
+                session.rollback()
+                raise
+            except SQLAlchemyError as e:
+                session.rollback()
+                logger.error(f"Failed to update long-term memory: {e}")
+                raise DatabaseError(f"Failed to update long-term memory: {e}")
 
     def search_memories(
         self,
